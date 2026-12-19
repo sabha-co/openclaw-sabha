@@ -73,6 +73,8 @@ export type SabhaEventMessage = {
 export type SabhaMessageEvent = {
   event: "message_created" | "message_updated" | "message_deleted";
   mentions_app?: boolean;
+  /** Why the app hears it: `mention` on an edit means the edit adds the app's name. */
+  reason?: string;
   message: SabhaEventMessage;
   channel: SabhaEventChannel;
   user: SabhaEventUser;

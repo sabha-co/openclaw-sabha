@@ -13,7 +13,8 @@ endpoint or polling.
   lists, quotes, code blocks, tables, links. `@{USER_ID}` becomes a real mention.
 - Attachments in and out (images, documents), downloaded through OpenClaw's
   SSRF-guarded media fetcher.
-- Edits and reactions on messages reach the agent as context on the conversation.
+- Edits and reactions on messages reach the agent as context on the conversation. An edit that adds the
+  app's name is answered like a mention, unless the agent already answered that message.
 - Missed events are replayed after a reconnect or a gateway restart, and each event is handled once
   (durable ingress queue). The plugin names the last message it handled when it subscribes, and Sabha
   sends everything after it from the last 3 days; commands and clicks replay only from the last 5 minutes.

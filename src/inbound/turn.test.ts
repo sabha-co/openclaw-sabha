@@ -62,6 +62,15 @@ describe("message turns", () => {
     expect(frames.map((frame) => frame.kind)).toEqual(["start", "end"]);
   });
 
+  it("runs a turn for an edit that adds the app's name, and only notes any other edit", async () => {
+    const { frames, deps, lifecycle } = setup("done");
+    const edit = { ...event, event: "message_updated", message: { ...event.message, updated_at: "2026-11-07T00:05:00Z" } } as SabhaMessageEvent;
+    await handleSabhaEvent({ ...edit, reason: "read_messages" }, lifecycle as never, deps);
+    expect(frames).toEqual([]);
+    await handleSabhaEvent({ ...edit, reason: "mention" }, lifecycle as never, deps);
+    expect(frames.map((frame) => frame.kind)).toEqual(["start", "end"]);
+  });
+
   it("keeps a deferred follow-up's draft open until the host settles it, then ends it once", async () => {
     const { frames, deps, lifecycle, settle } = setup("followup");
     await handleSabhaEvent(event, lifecycle as never, deps);

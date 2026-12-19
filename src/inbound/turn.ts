@@ -14,7 +14,7 @@ import { ssrfPolicyFromAllowPrivateNetwork } from "openclaw/plugin-sdk/ssrf-runt
 import type { SabhaClient } from "../client/client.js";
 import type { SabhaAppEvent, SabhaCommandEvent, SabhaEventChannel, SabhaMessageEvent, SabhaReactionEvent } from "../client/types.js";
 import type { ResolvedSabhaAccount } from "../config/accounts.js";
-import { chatTypeOf, isCommandEvent, isMentionGatedChannel, isMessageEvent, isReactionEvent, mentionsApp, type SabhaChatType } from "../monitor/events.js";
+import { chatTypeOf, isCommandEvent, isMentionEdit, isMentionGatedChannel, isMessageEvent, isReactionEvent, mentionsApp, type SabhaChatType } from "../monitor/events.js";
 import type { SabhaIngressLifecycle } from "../monitor/ingress.js";
 import { noteChannelThreading } from "./channel-threading.js";
 import { createSabhaDraft, type PerformDraft } from "../outbound/draft-transport.js";
@@ -93,7 +93,7 @@ async function threadStarterOf(event: SabhaMessageEvent, deps: SabhaTurnDeps): P
 
 export async function handleSabhaEvent(event: SabhaAppEvent, lifecycle: SabhaIngressLifecycle, deps: SabhaTurnDeps): Promise<void> {
   if (isMessageEvent(event)) {
-    if (event.event === "message_created") return await runMessageTurn(event, lifecycle, deps);
+    if (event.event === "message_created" || isMentionEdit(event)) return await runMessageTurn(event, lifecycle, deps);
     if (event.event === "message_updated") return await noteEdit(event, deps);
     return;
   }

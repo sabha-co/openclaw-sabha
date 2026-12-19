@@ -60,6 +60,11 @@ describe("eventFacts", () => {
     expect(eventFacts(edit, SELF)?.eventId).toBe("edit:4214:2026-11-07T10:00:00Z");
   });
 
+  it("keys an edit that adds the app's name as the message, so a message already handled isn't answered twice", () => {
+    const edit = message({ event: "message_updated", reason: "mention", mentions_app: true });
+    expect(eventFacts(edit, SELF)?.eventId).toBe(eventFacts(message({ mentions_app: true }), SELF)?.eventId);
+  });
+
   it("drops self echoes, deletes, unaddressed messages and user lifecycle events", () => {
     expect(eventFacts(message({ mentions_app: true, user: { id: SELF, name: "bot" } }), SELF)).toBeNull();
     expect(eventFacts(message({ event: "message_deleted", mentions_app: true }), SELF)).toBeNull();

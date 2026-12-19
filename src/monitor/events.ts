@@ -43,6 +43,7 @@ export function parseSabhaEvent(raw: unknown): SabhaAppEvent {
 export const isMessageEvent = (event: SabhaAppEvent): event is SabhaMessageEvent => MESSAGE_EVENTS.has(event.event);
 export const isReactionEvent = (event: SabhaAppEvent): event is SabhaReactionEvent => REACTION_EVENTS.has(event.event);
 export const isCommandEvent = (event: SabhaAppEvent): event is SabhaCommandEvent => event.event === "command";
+export const isMentionEdit = (event: SabhaMessageEvent): boolean => event.event === "message_updated" && event.reason === "mention";
 
 /**
  * Open and Closed channels are the only ones where Sabha sends an app just its
@@ -84,7 +85,10 @@ export function eventFacts(event: SabhaAppEvent, selfId: number): { eventId: str
       case "message_created":
         return { eventId: `message:${event.message.id}`, laneKey };
       case "message_updated":
-        // Every edit is a distinct event; updated_at separates them.
+        // An edit that adds the app's name asks it, as the message would have: it shares the
+        // message's id, so a message already handled isn't answered again. Every other edit is
+        // a distinct event; updated_at separates them.
+        if (isMentionEdit(event)) return { eventId: `message:${event.message.id}`, laneKey };
         return { eventId: `edit:${event.message.id}:${event.message.updated_at ?? ""}`, laneKey };
       case "message_deleted":
         // The author meant it gone; the agent never sees the body again.

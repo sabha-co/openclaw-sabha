@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { keptEventId } from "./cable-socket.js";
 import { createReplayPositions, type ReplayStore, type SavedReplay } from "./replay-positions.js";
 
 const at = (offset: number, epoch = "e1") => ({ streamId: "app_events:508", epoch, offset });
@@ -53,6 +54,22 @@ describe("createReplayPositions", () => {
     const connectedAt = await second.restore();
     expect(second.positions.get("app_events:508")).toEqual({ epoch: "e1", offset: 5 });
     expect(connectedAt).toBeGreaterThan(Date.now() / 1000 - 5);
+  });
+
+  it("remembers the last kept event handled across a restart, never a command's, and never past a failed store", async () => {
+    const rows = new Map<string, SavedReplay>();
+    const store: ReplayStore = { lookup: async (key) => rows.get(key), register: async (key, value) => void rows.set(key, value) };
+    const first = createReplayPositions({ store, key: "default", onError: () => {} });
+    first.commit(at(4), 1, "evt-4");
+    first.commit(at(5), 1, keptEventId({ event: "command", id: "cmd-5" })); // Sabha doesn't keep commands, so one can't be named
+    first.freeze(at(6), 1);
+    first.commit(at(7), 1, "evt-7"); // after a failed store on this connection
+    await first.flush();
+    expect(first.after()).toBe("evt-4");
+
+    const second = createReplayPositions({ store, key: "default", onError: () => {} });
+    await second.restore();
+    expect(second.after()).toBe("evt-4");
   });
 
   it("keeps working in memory when the store fails", async () => {

@@ -1,5 +1,7 @@
-// One ActionCable connection to Sabha's AppEventsChannel, on AnyCable's
-// extended protocol so a reconnect can ask for the events it missed.
+// One ActionCable connection to Sabha's AppEventsChannel. Subscribing with
+// `after`, the last kept event handled, has Sabha send what the app missed in
+// the last 3 days; AnyCable's extended protocol replays the last few minutes,
+// commands and clicks included.
 //
 // Lifecycle: open -> welcome -> subscribe -> confirm (ready) -> events … -> close.
 // The promise resolves on close with what happened; the monitor decides
@@ -7,6 +9,19 @@
 import { type RawData, WebSocket } from "openclaw/plugin-sdk/websocket-runtime";
 
 export const APP_EVENTS_IDENTIFIER = JSON.stringify({ channel: "AppEventsChannel" });
+
+/** The channel's identifier, naming the last kept event handled so Sabha sends everything after it. */
+export const appEventsIdentifier = (after?: string) =>
+  after ? JSON.stringify({ channel: "AppEventsChannel", after }) : APP_EVENTS_IDENTIFIER;
+
+// The events Sabha keeps for an app, so a subscription can name one. Commands and clicks aren't kept.
+const KEPT_EVENTS = new Set(["message_created", "message_updated", "message_deleted", "reaction_created", "reaction_deleted", "user_created", "user_deleted"]);
+
+export function keptEventId(message: unknown): string | undefined {
+  if (typeof message !== "object" || message === null) return undefined;
+  const { event, id } = message as { event?: unknown; id?: unknown };
+  return typeof event === "string" && KEPT_EVENTS.has(event) && typeof id === "string" && id ? id : undefined;
+}
 export const CABLE_PROTOCOL = "actioncable-v1-ext-json";
 
 const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
@@ -86,6 +101,8 @@ export function connectCable(params: {
   appKey: string;
   abortSignal: AbortSignal;
   positions: StreamPositions;
+  /** The last kept event handled: Sabha sends everything after it. */
+  after?: string;
   /** UNIX seconds: replay from here for streams with no known position. */
   resumeSince?: number;
   onReady: (session: CableSession) => void;
@@ -97,6 +114,7 @@ export function connectCable(params: {
   timeouts?: Partial<CableTimeouts>;
 }): Promise<CableOutcome> {
   const timeouts = { ...DEFAULT_CABLE_TIMEOUTS, ...params.timeouts };
+  const identifier = appEventsIdentifier(params.after);
   const ws = (params.createSocket ?? createCableSocket)(params.url, {
     headers: { Authorization: `Bearer ${params.appKey}` },
     protocol: CABLE_PROTOCOL,
@@ -132,7 +150,7 @@ export function connectCable(params: {
     };
     const session: CableSession = {
       perform: (action, data) =>
-        send({ command: "message", identifier: APP_EVENTS_IDENTIFIER, data: JSON.stringify({ ...data, action }) }),
+        send({ command: "message", identifier, data: JSON.stringify({ ...data, action }) }),
       close: () => ws.terminate(),
     };
 
@@ -143,7 +161,7 @@ export function connectCable(params: {
       askedByPosition = Object.keys(streams).length > 0;
       const history: Record<string, unknown> = { streams };
       if (params.resumeSince !== undefined) history.since = params.resumeSince;
-      send({ command: "history", identifier: APP_EVENTS_IDENTIFIER, history });
+      send({ command: "history", identifier, history });
     };
 
     armPhase(timeouts.handshakeMs, "no welcome from Sabha");
@@ -167,17 +185,17 @@ export function connectCable(params: {
           return;
         case "welcome":
           armPhase(timeouts.subscribeMs, "AppEventsChannel subscription was never confirmed");
-          send({ command: "subscribe", identifier: APP_EVENTS_IDENTIFIER });
+          send({ command: "subscribe", identifier });
           return;
         case "confirm_subscription":
-          if (frame.identifier !== APP_EVENTS_IDENTIFIER) return;
+          if (frame.identifier !== identifier) return;
           clearTimeout(phaseTimer);
           ready = true;
           params.onReady(session);
           requestHistory();
           return;
         case "reject_subscription":
-          if (frame.identifier !== APP_EVENTS_IDENTIFIER) return;
+          if (frame.identifier !== identifier) return;
           terminal = new CableRejectedError("subscription rejected");
           ws.close();
           return;
@@ -192,10 +210,10 @@ export function connectCable(params: {
             askedByPosition = false;
             params.onHistory?.("stale");
             params.log?.info?.("[sabha] saved stream positions are stale; asking for missed events by time");
-            send({ command: "history", identifier: APP_EVENTS_IDENTIFIER, history: { since: params.resumeSince } });
+            send({ command: "history", identifier, history: { since: params.resumeSince } });
             return;
           }
-          params.log?.warn?.("[sabha] Sabha could not replay missed events (history expired or the server restarted)");
+          params.log?.info?.("[sabha] the last few minutes couldn't be replayed; kept events still come");
           params.onHistory?.("rejected");
           return;
         case "presence": // Sabha marking the app online; not an event
@@ -205,7 +223,7 @@ export function connectCable(params: {
           ws.close();
           return;
       }
-      if (frame.identifier !== APP_EVENTS_IDENTIFIER || frame.message == null) return;
+      if (frame.identifier !== identifier || frame.message == null) return;
       // Positions are the monitor's to advance, once the event is durably stored.
       params.onEvent(frame.message, { streamId: frame.stream_id, epoch: frame.epoch, offset: frame.offset });
     });

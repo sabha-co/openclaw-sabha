@@ -2,8 +2,8 @@
 
 `@sabha-co/openclaw-sabha` is an external OpenClaw channel plugin (id `sabha`)
 that connects agents to a Sabha workspace as an **app**: REST at `/api/v1` with
-an app key, events over the `AppEventsChannel` WebSocket (AnyCable extended
-protocol, so missed events replay after a reconnect).
+an app key, events over the `AppEventsChannel` WebSocket (subscribed with `after`, the last
+kept event handled, so Sabha sends what was missed in the last 3 days).
 
 The server is `~/dev/sabha-ai`. Its `GET /skill` text and
 `docs/features/APPS.md` describe the app API; where they disagree with its

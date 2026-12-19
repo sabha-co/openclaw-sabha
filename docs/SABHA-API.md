@@ -26,8 +26,12 @@ the server code, the code wins, and so does this file.
 ## Cable: `AppEventsChannel`
 
 - Protocol `actioncable-v1-ext-json` (AnyCable): welcome, then
-  `{"command":"subscribe","identifier":"{\"channel\":\"AppEventsChannel\"}"}`,
-  then `confirm_subscription`. Only app keys may subscribe.
+  `{"command":"subscribe","identifier":"{\"channel\":\"AppEventsChannel\",\"after\":\"<event id>\"}"}`,
+  then `confirm_subscription`. Only app keys may subscribe. `after` names the
+  last message, reaction or person event handled; Sabha then sends everything
+  after it that it kept (3 days), each marked `replay: true`, plus anything
+  older that never reached the app. Events past 3 days are announced by one
+  `events_dropped` event.
 - Event frames: `{identifier, message: <event>, stream_id, epoch, offset}`.
   After subscribing, `{"command":"history","identifier":…,"history":{"streams":{…},"since":<unix>}}`
   replays missed events. The server answers `confirm_history` or

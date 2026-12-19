@@ -111,6 +111,24 @@ describe("connectCable", () => {
     await run1.outcome;
   });
 
+  it("subscribes naming the last kept event handled, and takes events on that subscription", async () => {
+    const server = await fakeAnyCable((frame, ws) => {
+      confirming(frame, ws);
+      if (frame.command === "subscribe") {
+        ws.send(JSON.stringify({ identifier: frame.identifier, message: { event: "message_created", id: "evt-2" }, stream_id: "app_events:508", epoch: "e1", offset: 1 }));
+      }
+    });
+    const run1 = run(server, { after: "evt-1" });
+    await until(() => run1.events.length === 1);
+    const identifier = JSON.stringify({ channel: "AppEventsChannel", after: "evt-1" });
+    expect(server.received[0]).toEqual({ command: "subscribe", identifier });
+    expect(run1.session()!.perform("draft", { kind: "start", draft_id: "d" })).toBe(true);
+    await until(() => server.received.length === 2);
+    expect(server.received[1]).toMatchObject({ command: "message", identifier });
+    run1.controller.abort();
+    await run1.outcome;
+  });
+
   it("asks again by time alone, once, when Sabha refuses the saved positions", async () => {
     const server = await fakeAnyCable((frame, ws) => {
       confirming(frame, ws);

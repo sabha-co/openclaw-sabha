@@ -11,7 +11,7 @@ import { MentionRewriter } from "../client/mention-rewrite.js";
 import type { SabhaAppEvent, SabhaDraftFrame } from "../client/types.js";
 import type { ResolvedSabhaAccount } from "../config/accounts.js";
 import { handleSabhaEvent } from "../inbound/turn.js";
-import { connectCable, type CableEventMeta, type CableSession, type CreateCableSocket } from "./cable-socket.js";
+import { connectCable, keptEventId, type CableEventMeta, type CableSession, type CreateCableSocket } from "./cable-socket.js";
 import { createReplayPositions, type ReplayStore, type SavedReplay } from "./replay-positions.js";
 import { declareSabhaCommands } from "./commands.js";
 import { isMessageEvent, isReactionEvent, parseSabhaEvent } from "./events.js";
@@ -166,7 +166,7 @@ export async function monitorSabhaAccount(params: MonitorSabhaParams): Promise<v
         }
       }
       // Stored, or deliberately not stored (malformed, refused draft): either way handled.
-      replay.commit(meta, from);
+      replay.commit(meta, from, keptEventId(message));
     });
   };
 
@@ -182,6 +182,7 @@ export async function monitorSabhaAccount(params: MonitorSabhaParams): Promise<v
         appKey: account.appKey,
         abortSignal,
         positions: replay.positions,
+        after: replay.after(),
         ...(resumeSince !== undefined ? { resumeSince } : {}),
         onReady: (live) => {
           session = live;

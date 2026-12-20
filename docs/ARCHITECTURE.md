@@ -137,6 +137,11 @@ final posts as usual. When on:
   chunk fails after the first landed, the lifecycle keeps what landed and does
   not repost.
 - `finish()` always ends a draft the final did not replace.
+- The draft id and every post's `client_message_id` come from the turn's
+  ingress event id, keyed with the app key (`stable-id.ts`). The host's queue
+  runs a turn again when the gateway died during it, and its posts then land on
+  the ones already made instead of posting twice. Sabha refuses to reopen a
+  draft whose reply is already posted, so the final posts as usual.
 - Turns deferred to an active run (`followup`) skip cleanup.
 - Draft text goes out before the final's modifying hooks run, and an external
   plugin cannot see whether such hooks exist. Operators with redacting hooks

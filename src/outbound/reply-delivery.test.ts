@@ -9,7 +9,7 @@ import { createSabhaReplyDelivery } from "./reply-delivery.js";
 const account = { accountId: "default", allowPrivateNetwork: false } as ResolvedSabhaAccount;
 const target = { channelId: 3, parentMessageId: 4214 };
 
-function setup(options: { withDraft?: boolean; failSendAt?: number } = {}) {
+function setup(options: { withDraft?: boolean; failSendAt?: number; idFor?: (name: string) => string } = {}) {
   const frames: SabhaDraftFrame[] = [];
   const posts: Array<{ channelId: number; text: string; options: unknown }> = [];
   let nextId = 900;
@@ -28,7 +28,9 @@ function setup(options: { withDraft?: boolean; failSendAt?: number } = {}) {
   const draft = options.withDraft === false
     ? undefined
     : createSabhaDraft({ perform: (frame) => (frames.push(frame), true), target, newId: () => "draft-1" });
-  const delivery = createSabhaReplyDelivery({ client, runtime, account, target, ...(draft ? { draft } : {}) });
+  const delivery = createSabhaReplyDelivery({
+    client, runtime, account, target, ...(draft ? { draft } : {}), ...(options.idFor ? { idFor: options.idFor } : {}),
+  });
   return { delivery, frames, posts, client };
 }
 
@@ -89,6 +91,17 @@ describe("createSabhaReplyDelivery", () => {
     const { delivery, posts } = setup({ withDraft: false });
     await delivery.deliver({ text: "Hi" }, { kind: "final" });
     expect(posts[0]!.options).toEqual({ parentMessageId: 4214 });
+  });
+
+  it("names each post by its place in the turn, so a turn run again lands on what it posted", async () => {
+    const { delivery, posts, client } = setup({ withDraft: false, idFor: (name) => `id:${name}` });
+    await delivery.deliver({ text: "Looking" }, { kind: "block" });
+    await delivery.deliver({ text: "Here you go", mediaUrls: ["https://cdn.test/a.png"] }, { kind: "final" });
+    expect(posts.map((post) => post.options)).toEqual([
+      { parentMessageId: 4214, clientMessageId: "id:post:0:0" },
+      { parentMessageId: 4214, clientMessageId: "id:post:1:0" },
+    ]);
+    expect(client.sendAttachment).toHaveBeenCalledWith(3, expect.anything(), "a.png", { parentMessageId: 4214, clientMessageId: "id:post:1:media:0" });
   });
 
   it("reposts a failed final with the draft's id, so a saved one isn't doubled, and leaves the draft to it", async () => {

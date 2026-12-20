@@ -11,7 +11,7 @@ vi.mock("./access.js", () => ({
 const { handleSabhaEvent } = await import("./turn.js");
 
 const account = {
-  accountId: "default", livePreview: true, replyToMode: "first", channels: {}, allowPrivateNetwork: false,
+  accountId: "default", appKey: "sabha_app_test", livePreview: true, replyToMode: "first", channels: {}, allowPrivateNetwork: false,
 } as unknown as ResolvedSabhaAccount;
 
 const event = {
@@ -56,10 +56,14 @@ function setup(outcome: "followup" | "done", client: Partial<SabhaClient> = {}) 
 }
 
 describe("message turns", () => {
-  it("ends the draft when the turn returns", async () => {
+  it("ends the draft when the turn returns, and opens the same draft when the host runs the turn again", async () => {
     const { frames, deps, lifecycle } = setup("done");
     await handleSabhaEvent(event, lifecycle as never, deps);
     expect(frames.map((frame) => frame.kind)).toEqual(["start", "end"]);
+    await handleSabhaEvent(event, lifecycle as never, deps);
+    const drafts = frames.filter((frame) => frame.kind === "start").map((frame) => frame.draft_id);
+    expect(drafts[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(drafts[1]).toBe(drafts[0]);
   });
 
   it("runs a turn for an edit that adds the app's name, and only notes any other edit", async () => {

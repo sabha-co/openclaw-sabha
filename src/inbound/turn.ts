@@ -14,12 +14,13 @@ import { ssrfPolicyFromAllowPrivateNetwork } from "openclaw/plugin-sdk/ssrf-runt
 import type { SabhaClient } from "../client/client.js";
 import type { SabhaAppEvent, SabhaCommandEvent, SabhaEventChannel, SabhaMessageEvent, SabhaReactionEvent } from "../client/types.js";
 import type { ResolvedSabhaAccount } from "../config/accounts.js";
-import { chatTypeOf, isCommandEvent, isMentionEdit, isMentionGatedChannel, isMessageEvent, isReactionEvent, mentionsApp, type SabhaChatType } from "../monitor/events.js";
+import { chatTypeOf, eventFacts, isCommandEvent, isMentionEdit, isMentionGatedChannel, isMessageEvent, isReactionEvent, mentionsApp, type SabhaChatType } from "../monitor/events.js";
 import type { SabhaIngressLifecycle } from "../monitor/ingress.js";
 import { noteChannelThreading } from "./channel-threading.js";
 import { createSabhaDraft, type PerformDraft } from "../outbound/draft-transport.js";
 import { createSabhaReplyDelivery } from "../outbound/reply-delivery.js";
 import { SABHA_MEDIA_MAX_BYTES, type SabhaTarget } from "../outbound/send.js";
+import { stableId } from "../outbound/stable-id.js";
 import { buildSabhaSessionRoute } from "../session.js";
 import { resolveSabhaAccess } from "./access.js";
 
@@ -134,9 +135,14 @@ async function runMessageTurn(event: SabhaMessageEvent, lifecycle: SabhaIngressL
   noteChannelThreading(account.accountId, conversation.channelId, isMentionGatedChannel(event.channel));
 
   const target = replyTargetFor(event, account);
-  const draft = account.livePreview ? createSabhaDraft({ perform: deps.performDraft, target }) : undefined;
+  // Keyed on the event, so a turn the host runs again after a crash lands on what it posted.
+  const eventId = eventFacts(event, deps.selfId)?.eventId ?? `message:${messageId}`;
+  const idFor = (name: string) => stableId(account.appKey, `${eventId}:${name}`);
+  const draft = account.livePreview
+    ? createSabhaDraft({ perform: deps.performDraft, target, newId: () => idFor("draft") })
+    : undefined;
   const reply = createSabhaReplyDelivery({
-    client: deps.client, runtime, cfg, account, target, ...(draft ? { draft } : {}),
+    client: deps.client, runtime, cfg, account, target, idFor, ...(draft ? { draft } : {}),
     ...(deps.onOutbound ? { onDelivered: deps.onOutbound } : {}),
     log: (message) => log.info?.(`[sabha:${account.accountId}] ${message}`),
   });

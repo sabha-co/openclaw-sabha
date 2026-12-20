@@ -54,6 +54,8 @@ export function createSabhaReplyDelivery(params: {
   mediaAccess?: OutboundMediaAccess;
   onDelivered?: () => void;
   log?: (message: string) => void;
+  /** The client_message_id for a named post in this turn; the same when the turn runs again. */
+  idFor?: (name: string) => string;
 }) {
   const { client, account, target, draft } = params;
   const lifecycle = createLivePreviewLifecycle<ReplyPayload, string>({
@@ -67,13 +69,14 @@ export function createSabhaReplyDelivery(params: {
   // in this place the draft is gone and isn't ours to end.
   const landed = () => draft?.markFinalized();
 
-  const postText = async (text: string, clientMessageId?: string): Promise<SabhaSent[]> => {
+  const postText = async (text: string, name: string, clientMessageId?: string): Promise<SabhaSent[]> => {
     const sent: SabhaSent[] = [];
     const chunks: string[] = [];
     try {
       await sendSabhaText({
         client, cfg: params.cfg, accountId: account.accountId, target, text,
         ...(clientMessageId ? { clientMessageId } : {}),
+        ...(params.idFor ? { chunkId: (index: number) => params.idFor!(`${name}:${index}`) } : {}),
         onSent: (message, chunk) => {
           landed();
           sent.push(message);
@@ -90,18 +93,26 @@ export function createSabhaReplyDelivery(params: {
   // so a final that Sabha saved before the failure answers again rather than
   // landing twice, and replaces the draft as the final would have.
   let failedFinalId: string | undefined;
+  // Posts are numbered in the order the turn makes them.
+  let posts = 0;
 
   const deliverNormally = async (payload: ReplyPayload): Promise<LivePreviewDeliveryResult> => {
     const parts = resolveSendableOutboundReplyParts(payload);
     const clientMessageId = failedFinalId;
     failedFinalId = undefined;
+    const name = `post:${posts++}`;
     const sent: SabhaSent[] = [];
     if (parts.hasText) {
-      sent.push(...(await postText(parts.text, clientMessageId)));
+      sent.push(...(await postText(parts.text, name, clientMessageId)));
     }
     try {
-      for (const url of parts.mediaUrls) {
-        sent.push(await sendSabhaMedia({ client, runtime: params.runtime, account, target, url, ...(params.mediaAccess ? { mediaAccess: params.mediaAccess } : {}) }));
+      for (const [index, url] of parts.mediaUrls.entries()) {
+        const clientMessageId = params.idFor?.(`${name}:media:${index}`);
+        sent.push(await sendSabhaMedia({
+          client, runtime: params.runtime, account, target, url,
+          ...(params.mediaAccess ? { mediaAccess: params.mediaAccess } : {}),
+          ...(clientMessageId ? { clientMessageId } : {}),
+        }));
         landed();
       }
     } catch (error) {
@@ -152,7 +163,7 @@ export function createSabhaReplyDelivery(params: {
           },
           editFinal: async (draftId, edit) => {
             try {
-              const sent = await postText(edit.text, draftId);
+              const sent = await postText(edit.text, "final", draftId);
               draft?.markFinalized();
               params.onDelivered?.();
               return sabhaDeliveryResult(sent, edit.text, "preview");

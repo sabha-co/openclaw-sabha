@@ -26,7 +26,8 @@ export function chunkSabhaText(cfg: OpenClawConfig | undefined, accountId: strin
 
 /**
  * Posts text in order. The first chunk may carry the draft id so it replaces
- * the live draft in place; later chunks are plain posts.
+ * the live draft in place. `chunkId` names each chunk's client_message_id
+ * otherwise, so a turn run again lands on what it posted.
  */
 export async function sendSabhaText(params: {
   client: SabhaClient;
@@ -35,6 +36,7 @@ export async function sendSabhaText(params: {
   target: SabhaTarget;
   text: string;
   clientMessageId?: string;
+  chunkId?: (index: number) => string;
   /** Called as each chunk lands, with the chunk's own text. */
   onSent?: (sent: SabhaSent, chunk: string) => void;
 }): Promise<SabhaSent[]> {
@@ -42,12 +44,17 @@ export async function sendSabhaText(params: {
   for (const [index, chunk] of chunkSabhaText(params.cfg, params.accountId, params.text).entries()) {
     const message = await params.client.sendMessage(params.target.channelId, chunk, {
       ...(params.target.parentMessageId !== undefined ? { parentMessageId: params.target.parentMessageId } : {}),
-      ...(index === 0 && params.clientMessageId ? { clientMessageId: params.clientMessageId } : {}),
+      ...chunkClientId(params, index),
     });
     sent.push(message);
     params.onSent?.(message, chunk);
   }
   return sent;
+}
+
+function chunkClientId(params: { clientMessageId?: string; chunkId?: (index: number) => string }, index: number) {
+  const id = index === 0 && params.clientMessageId ? params.clientMessageId : params.chunkId?.(index);
+  return id ? { clientMessageId: id } : {};
 }
 
 const isHttpUrl = (value: string) => /^https?:\/\//i.test(value);
@@ -87,15 +94,14 @@ export async function sendSabhaMedia(params: {
   target: SabhaTarget;
   url: string;
   mediaAccess?: OutboundMediaAccess;
+  clientMessageId?: string;
 }): Promise<SabhaSent> {
   const media = await loadSabhaMedia(params);
   const blob = new Blob([new Uint8Array(media.buffer)], media.contentType ? { type: media.contentType } : {});
-  return await params.client.sendAttachment(
-    params.target.channelId,
-    blob,
-    media.fileName,
-    params.target.parentMessageId !== undefined ? { parentMessageId: params.target.parentMessageId } : {},
-  );
+  return await params.client.sendAttachment(params.target.channelId, blob, media.fileName, {
+    ...(params.target.parentMessageId !== undefined ? { parentMessageId: params.target.parentMessageId } : {}),
+    ...(params.clientMessageId ? { clientMessageId: params.clientMessageId } : {}),
+  });
 }
 
 /**

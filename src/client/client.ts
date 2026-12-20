@@ -133,8 +133,13 @@ export class SabhaClient {
     }));
   }
 
-  async sendAttachment(channelId: number, file: Blob, filename: string, options: { parentMessageId?: number } = {}): Promise<SabhaSent> {
-    return this.createMessage(channelId, options.parentMessageId, randomUUID(), (id) => {
+  async sendAttachment(
+    channelId: number,
+    file: Blob,
+    filename: string,
+    options: { parentMessageId?: number; clientMessageId?: string } = {},
+  ): Promise<SabhaSent> {
+    return this.createMessage(channelId, options.parentMessageId, options.clientMessageId ?? randomUUID(), (id) => {
       const form = new FormData();
       form.append("attachment", file, filename);
       if (id) form.append("client_message_id", id);

@@ -37,8 +37,10 @@ codes, `baseUrl`/`botKey`). Configure it fresh.
 ## Install
 
 ```bash
-openclaw plugins install @sabha-co/openclaw-sabha --accept-capabilities
+openclaw plugins install @sabha-co/openclaw-sabha --accept-capabilities --force
 ```
+
+`--force` is needed because the plugin is not on ClawHub.
 
 Allow the plugin in `~/.openclaw/openclaw.json`:
 

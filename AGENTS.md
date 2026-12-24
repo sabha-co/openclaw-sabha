@@ -12,7 +12,7 @@ plugin relies on.
 
 ## Host and commands
 
-Target OpenClaw **2026.11.1**, Node **>=24.16 <25 or >=26.1**. There are no
+Built against OpenClaw **2026.12.19** and runs on **2026.11.1** or newer, Node **>=24.16 <25 or >=26.1**. There are no
 outside users of earlier releases: no backward compatibility, config
 migration, or old-host shims.
 

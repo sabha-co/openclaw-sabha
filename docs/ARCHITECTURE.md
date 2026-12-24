@@ -1,6 +1,6 @@
 # Sabha channel architecture
 
-Target: OpenClaw **2026.11.1**, Node **24.16+**. External channel plugin, id
+Target: OpenClaw **2026.11.1** or newer, Node **24.16+**. External channel plugin, id
 `sabha`, npm `@sabha-co/openclaw-sabha`. No server process of its own: it opens
 an outbound WebSocket per account and calls the Sabha REST API.
 
